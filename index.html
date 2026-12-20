@@ -261,14 +261,28 @@ const E=(n,s=40,c='')=>`<img class="em ${c}" src="img/${n}.png" width="${s}" hei
 
 /* ---------- dados ---------- */
 const K='maternidade-v2';
-const def=()=>({cfg:{mae:'',bebe:'',nasc:'',peso0:'',alt0:'',seen:false},vits:[],ev:[],alarms:[],growth:[],run:null,sleep:null});
+const def=()=>({cfg:{mae:'',bebe:'',nasc:'',peso0:'',alt0:'',seen:false},vits:[],ev:[],alarms:[],growth:[],run:null,sleep:null,push:null});
 let S;
 try{S=JSON.parse(localStorage.getItem(K))||def();S=Object.assign(def(),S);S.cfg=Object.assign(def().cfg,S.cfg)}catch(e){S=def()}
 /* migração da versão 1: a vitamina ficava nas configurações */
 if(S.cfg.vit!==undefined){S.vits=[{id:'v1',nome:S.cfg.vit||'Aditil',dose:S.cfg.dose||'2 gotas'}];delete S.cfg.vit;delete S.cfg.dose}
 S.ev.forEach(e=>{if(e.type==='vitamina'&&!e.vid)e.vid=(S.vits[0]||{}).id});
 S.alarms.forEach(a=>{if(!a.emoji)a.emoji=a.tipo==='int'?'ampulheta':'despertador'});
-const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('Este navegador não deixou salvar.')}};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('Este navegador não deixou salvar.')}if(S.push)setTimeout(syncPush,50)};
+/* ---------- avisos (Web Push próprio, separado de outros apps) ---------- */
+const AVISOS='https://diario-avisos.thaislibras-suporte.workers.dev';
+const devId=()=>{let d=localStorage.getItem('diario-dev');if(!d){d=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(36).padStart(2,'0')).join('').slice(0,20);localStorage.setItem('diario-dev',d)}return d};
+function pushFires(){const out=[],lim=now()+30*DAY;for(const a of S.alarms){const ttl=a.nome||'Lembrete',em=a.tipo==='uma'?alDesc(a):'Toque para abrir o diário';
+  if(a.snooze&&a.snooze>now())out.push({t:a.snooze,title:ttl,body:'Lembrete adiado',tag:a.id});
+  if(!a.on)continue;let t=a.next&&a.next>now()?a.next:nextOf(a,now()),n=0;while(t&&t<lim&&n<400){out.push({t,title:ttl,body:em,tag:a.id});n++;if(a.tipo==='uma')break;t=nextOf(a,t+1000)}}
+ return out.sort((x,y)=>x.t-y.t).slice(0,2500)}
+let lastPush='';
+async function syncPush(force){if(!S.push||!AVISOS)return;const fires=pushFires();const sig=JSON.stringify([S.push.endpoint,fires]);if(!force&&sig===lastPush)return;
+ try{const r=await fetch(AVISOS+'/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:devId(),sub:S.push,fires})});if(r.ok)lastPush=sig}catch(e){}}
+const u8=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
+async function pushOn(){try{const reg=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;const perm=await Notification.requestPermission();if(perm!=='granted')return toast('O celular não deixou. Libere as notificações do site nas configurações do Chrome.');
+ let sub=await reg.pushManager.getSubscription();if(!sub){const vk=(await (await fetch(AVISOS+'/vapid')).json()).key;sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(vk)})}
+ S.push=JSON.parse(JSON.stringify(sub));lastPush='';save();await syncPush(true);render();await fetch(AVISOS+'/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:devId()})});toast('Avisos ligados! Vai chegar uma notificação de teste.')}catch(e){toast('Não consegui ligar os avisos aqui.')}}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DB={db:null,
@@ -479,7 +493,10 @@ function lembretes(){const act=S.alarms.filter(a=>!a.done),dn=S.alarms.filter(a=
  return top('Lembretes')+`<button class="cta" data-a="lembrete" style="margin-top:0">${E('despertador',46,'wig')}<div><b>Criar lembrete</b><span>Me lembre de algo daqui a X horas, todo dia, a cada X horas ou num dia</span></div><span class="go">${I('plus')}</span></button>
  ${act.length?act.map(card).join(''):'<div class="card empty" style="margin-top:12px">Nenhum lembrete ainda.</div>'}
  ${dn.length?'<div class="day">Já tocaram</div>'+dn.map(card).join(''):''}
- <h2>${E('sino',28)} Avisos no celular</h2><div class="card"><p class="hint" style="margin:0 0 12px">Nesta versão de teste o lembrete toca com o app aberto (som, vibração e tela cheia). Quando o app for hospedado, os avisos chegam mesmo com ele fechado.</p><button class="btn small ghost" data-a="perm">Permitir avisos neste navegador</button></div>`}
+ <h2>${E('sino',28)} Avisos no celular</h2><div class="card">${pushCard()}</div>`}
+function pushCard(){const ok=!!S.push,can='serviceWorker'in navigator&&'PushManager'in window&&!!AVISOS;
+ if(ok)return`<div class="bh">${E('sino',36,'wig')}<div class="tt"><b>Avisos ligados</b><span>Os lembretes chegam como notificação, mesmo com o app fechado.</span></div></div><div class="altools"><button class="btn small ghost" data-a="pushTest">Mandar um aviso de teste</button><button class="btn small ghost" data-a="pushOff">Desligar avisos</button></div>`;
+ return`<p class="hint" style="margin:0 0 12px">${can?'Ligue para os lembretes chegarem como notificação no celular, mesmo com o app fechado. Com o app aberto, ele também toca na tela.':'Com o app aberto, o lembrete toca na tela (som, vibração e tela cheia). Para avisos com o app fechado, abra pelo link do app no Chrome.'}</p>${can?'<button class="btn dark" data-a="pushOn">'+E('sino',24)+' Ligar avisos no celular</button>':''}`}
 
 /* ---------- MÊSVERSÁRIOS ---------- */
 let ftab='fotos';
@@ -627,6 +644,9 @@ const actions={
  naoSono(){const st=S.sleep;S.sleep=null;save();render();toast('Esse sono não foi contado',()=>{S.sleep=st;save();render()})},
  acordou(){const st=S.sleep;if(!st)return;S.sleep=null;const e=addEv({type:'sono',t:st,dur:(now()-st)/1e3});toast('Dormiu '+dur((now()-st)/1e3),()=>{S.ev.splice(S.ev.indexOf(e),1);S.sleep=st;save();render()})},
  peso:()=>pesoSheet(),
+ pushOn:()=>pushOn(),
+ async pushTest(){await syncPush(true);try{await fetch(AVISOS+'/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:devId()})});toast('Aviso de teste enviado')}catch(e){toast('Sem internet agora')}},
+ async pushOff(){try{await fetch(AVISOS+'/off',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:devId()})});const reg=await navigator.serviceWorker.getRegistration();const sb=reg&&await reg.pushManager.getSubscription();sb&&await sb.unsubscribe()}catch(e){}S.push=null;save();render();toast('Avisos desligados')},
  capa:()=>coverSheet(),
  async perm(){try{if(!('Notification'in window))throw 0;const r=await Notification.requestPermission();toast(r==='granted'?'Avisos permitidos neste navegador':'O navegador não deixou. Na versão hospedada vai funcionar.')}catch(e){toast('Aqui no modo de teste o navegador não deixa. Na versão hospedada vai funcionar.')}}
 };
@@ -737,6 +757,7 @@ setInterval(tick,1000);tick();
 setInterval(()=>{if(tab==='inicio'&&!$('sheet').classList.contains('show')&&!held&&!$('ring').classList.contains('show'))render()},60000);
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(views[h]){tab=h;render()}});
 if(!S.cfg.seen)setTimeout(()=>configSheet(true),400);
+if(S.push)setTimeout(()=>syncPush(true),1500);
 if('serviceWorker'in navigator&&/github\.io$/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
