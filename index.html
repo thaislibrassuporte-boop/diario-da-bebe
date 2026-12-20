@@ -130,6 +130,7 @@ label.f>span{display:block;font-size:13px;font-weight:600;color:var(--mut);margi
 .days{display:flex;gap:6px;flex-wrap:wrap}
 .days button{width:42px;height:42px;border-radius:50%;background:var(--g1);font-weight:700;font-size:14px}
 .days button.on{background:var(--ink);color:#fff}
+.icons{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.icons button{width:48px;height:48px;border-radius:14px;background:var(--g1);display:grid;place-items:center}.icons button.on{background:#fff;box-shadow:0 0 0 2px var(--ink)}
 .sug{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .sug button{border-radius:999px;background:var(--g1);padding:6px 12px 6px 6px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;min-height:40px}
 nav.bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 12px);width:min(508px,calc(100% - 24px));background:rgba(255,255,255,.93);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:28px;box-shadow:0 10px 40px rgba(0,0,0,.12);display:flex;padding:8px;z-index:20}
@@ -680,12 +681,14 @@ function lateSheet(spec){const[type,pre]=(spec||'').split(':');
    closeSheet();toast((isNow?'Anotado ':'Anotado em '+dayLabel(t).toLowerCase()+' ')+'às '+hm(t))}})}
 
 /* ---------- formulários ---------- */
-const SUG=[['Vitamina','pilula'],['Mamada','bebe'],['Trocar fralda','alfinete'],['Consulta','esteto'],['Vacina','escudo'],['Banho de sol','sol'],['Beber água','gota']];
+const ICONS=['despertador','pilula','gota','mamadeira',EM_MAMADA,'alfinete','lua','sol','esteto','escudo','calendario','coracaocinza','estrela','sino','banho'].filter(x=>x!=='banho');
+const SUG=[['Remédio','pilula'],['Vitamina','gota'],['Mamada',EM_MAMADA],['Fórmula','mamadeira'],['Trocar fralda','alfinete'],['Consulta','esteto'],['Vacina','escudo'],['Banho de sol','sol'],['Beber água','gota']];
 function alarmSheet(a){const ed=!!a;a=a||{tipo:'em',nome:'',emoji:'despertador',hora:'09:00',dias:[0,1,2,3,4,5,6],h:3,m:0};
  let tipo=ed?(a.tipo==='uma'?'dia':a.tipo):'em',dias=a.dias?a.dias.slice():[0,1,2,3,4,5,6],emoji=a.emoji||'despertador';
  openSheet(`<h3>${E('despertador',34,'wig')} ${ed?'Editar lembrete':'Criar lembrete'}</h3><p class="hint">Me lembre de…</p>
- <label class="f"><span>O quê</span><input class="in" id="aN" value="${esc(a.nome)}" placeholder="Ex.: dar vitamina, consulta, mamada"></label>
+ <label class="f"><span>O quê</span><input class="in" id="aN" value="${esc(a.nome)}" placeholder="Ex.: remédio da mamãe, consulta, mamada"></label>
  <div class="sug">${SUG.map(([s,e])=>`<button data-sug="${s}" data-em="${e}">${E(e,26)}${s}</button>`).join('')}</div>
+ <label class="f"><span>Ícone</span></label><div class="icons">${ICONS.map(e=>`<button data-ic="${e}" aria-label="Ícone">${E(e,30)}</button>`).join('')}</div>
  <label class="f"><span>Quando</span></label>
  <div class="grid2">${[['em','Daqui a…','ampulheta'],['int','A cada…',''],['hora','Todo dia às…','despertador'],['dia','Num dia certo','calendario']].map(([k,l,e])=>`<button data-t="${k}">${e?E(e,24):I('refresh')}${l}</button>`).join('')}</div>
  <div id="pEm"><div class="two"><label class="f"><span>Horas</span><input class="in" type="number" inputmode="numeric" min="0" id="eH" value="3"></label><label class="f"><span>Minutos</span><input class="in" type="number" inputmode="numeric" min="0" step="5" id="eM" value="0"></label></div><p class="hint" style="margin:6px 4px 0">Toca uma vez só, daqui a esse tempo.</p></div>
@@ -693,12 +696,12 @@ function alarmSheet(a){const ed=!!a;a=a||{tipo:'em',nome:'',emoji:'despertador',
  <div id="pHora"><label class="f"><span>Horário</span><input class="in" type="time" id="hH" value="${a.hora||'09:00'}"></label><label class="f"><span>Em quais dias</span></label><div class="days">${[1,2,3,4,5,6,0].map(d=>`<button data-d="${d}">${WD[d][0].toUpperCase()}</button>`).join('')}</div><p class="hint" style="margin:6px 4px 0">Todos marcados = todo dia.</p></div>
  <div id="pDia"><div class="two"><label class="f"><span>Dia</span><input class="in" type="date" id="dD" value="${ymd(a.tipo==='uma'?a.at:now()+DAY)}" min="${ymd(now())}"></label><label class="f"><span>Hora</span><input class="in" type="time" id="dH" value="${a.tipo==='uma'?hm(a.at):'09:00'}"></label></div><p class="hint" style="margin:6px 4px 0">Bom para consultas e vacinas.</p></div>
  <div class="btns"><button class="btn dark" id="aS">Salvar lembrete</button></div>`,s=>{
- const paint=()=>{s.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===tipo));$('pEm').hidden=tipo!=='em';$('pInt').hidden=tipo!=='int';$('pHora').hidden=tipo!=='hora';$('pDia').hidden=tipo!=='dia';s.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',dias.includes(+b.dataset.d)))};paint();
+ const paint=()=>{s.querySelectorAll('[data-ic]').forEach(b=>b.classList.toggle('on',b.dataset.ic===emoji));s.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===tipo));$('pEm').hidden=tipo!=='em';$('pInt').hidden=tipo!=='int';$('pHora').hidden=tipo!=='hora';$('pDia').hidden=tipo!=='dia';s.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',dias.includes(+b.dataset.d)))};paint();
  s.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tipo=b.dataset.t;paint()});
  s.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const d=+b.dataset.d;dias=dias.includes(d)?dias.filter(x=>x!==d):[...dias,d];paint()});
- s.querySelectorAll('[data-sug]').forEach(b=>b.onclick=()=>{$('aN').value=b.dataset.sug;emoji=b.dataset.em;if(b.dataset.sug==='Consulta'||b.dataset.sug==='Vacina'){tipo='dia';paint()}});
+ s.querySelectorAll('[data-ic]').forEach(b=>b.onclick=()=>{emoji=b.dataset.ic;paint()});
+ s.querySelectorAll('[data-sug]').forEach(b=>b.onclick=()=>{$('aN').value=b.dataset.sug;emoji=b.dataset.em;paint();if(b.dataset.sug==='Consulta'||b.dataset.sug==='Vacina'){tipo='dia';paint()}});
  $('aS').onclick=()=>{const nome=$('aN').value.trim()||'Lembrete';const o=ed?a:{id:uid()};
-  const known=SUG.find(x=>x[0]===nome);if(known)emoji=known[1];
   const prev=JSON.parse(JSON.stringify(o));
   Object.assign(o,{nome,emoji,on:true,done:false,snooze:null});
   if(tipo==='em'){const iv=((+$('eH').value||0)*60+(+$('eM').value||0))*6e4;if(!iv){Object.assign(o,prev);return toast('Coloque daqui a quanto tempo')}o.tipo='uma';o.at=now()+iv}
